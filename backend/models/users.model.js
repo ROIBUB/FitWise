@@ -1,11 +1,12 @@
 const prisma = require('../prisma/prismaClient');
 
+const bcrypt = require('bcryptjs');
+
 const mapUser = (u, updateDate) => ({
     userid: u.id,
     firstName: u.first_name,
     lastName: u.last_name,
     email: u.email,
-    password: u.password,
     createDate: u.created_at,
     updateDate: updateDate || u.created_at,
     userRole: u.role,
@@ -29,7 +30,8 @@ const getById = async (id) => {
 
 const findByEmail = async (email) => {
     const user = await prisma.user.findUnique({ where: { email }, include: { profile: true } });
-    return user ? mapUser(user) : null;
+    // the only lookup that exposes the password hash (used by login)
+    return user ? { ...mapUser(user), password: user.password } : null;
 };
 
 const create = async (data) => {
@@ -38,7 +40,7 @@ const create = async (data) => {
             first_name: data.firstName,
             last_name: data.lastName,
             email: data.email,
-            password: data.password,
+            password: await bcrypt.hash(String(data.password), 10),
             role: data.userRole
         },
         include: { profile: true }

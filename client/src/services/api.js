@@ -10,6 +10,7 @@ const getAuthHeaders = () => {
   const user = raw ? JSON.parse(raw) : {};
   return {
     'Content-Type': 'application/json',
+    ...(user.token ? { Authorization: `Bearer ${user.token}` } : {}),
     'x-user-role': user.userRole || '',
     'x-user-id': user.userId ? String(user.userId) : '',
     'userid': user.userId ? String(user.userId) : ''

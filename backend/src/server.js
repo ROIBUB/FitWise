@@ -7,6 +7,7 @@ const http = require('http');
 const { Server } = require('socket.io');
 const logger = require('./middleware/logger');
 const authorize = require('./middleware/auth');
+const { authenticate } = require('./middleware/authenticate');
 const usersRoutes = require('./routes/users.routes');
 const exercisesRoutes = require('./routes/exercises.routes')
 const foodItemsRoutes = require("./routes/foodItems.routes");
@@ -39,7 +40,7 @@ const io = new Server(server, {
 app.use((req, res, next) => {
     res.header('Access-Control-Allow-Origin', 
         process.env.NODE_ENV === 'production' ? '*' : 'http://localhost:5173');    res.header('Access-Control-Allow-Methods', 'GET, POST, PUT, DELETE, OPTIONS');
-    res.header('Access-Control-Allow-Headers', 'Content-Type, x-user-role, x-user-id, userid');
+    res.header('Access-Control-Allow-Headers', 'Content-Type, Authorization, x-user-role, x-user-id, userid');
     if (req.method === 'OPTIONS') return res.sendStatus(200);
     next();
 });
@@ -48,6 +49,10 @@ app.use((req, res, next) => {
 app.use(express.json())
 app.use(logger);
 const port = process.env.PORT || 3000;
+
+// auth routes are public; every other /api route requires a valid token
+app.use("/api/auth", authRoutes);
+app.use('/api', authenticate);
 
 // every request to /api/users is sent to users.routes.js
 app.use('/api/users', usersRoutes);
@@ -63,8 +68,6 @@ app.use("/api/workout-logs", workoutLogsRoutes);
 app.use("/api/daily-meal-plans", dailyMealPlansRoutes);
 // every request to /api/check-ins is sent to checkIns.routes.js
 app.use("/api/check-ins", checkInsRoutes);
-// every request to /api/auth is sent to auth.routes.js
-app.use("/api/auth", authRoutes);
 // every request to /api/settings is sent to settings.routes.js
 app.use("/api/settings", settingsRoutes);
 // every request to /api/profiles is sent to profiles.routes.js

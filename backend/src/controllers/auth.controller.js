@@ -1,4 +1,6 @@
-﻿const UsersModel                = require('../../models/users.model');
+﻿const bcrypt                    = require('bcryptjs');
+const { signToken }             = require('../middleware/authenticate');
+const UsersModel                = require('../../models/users.model');
 const ProfilesModel             = require('../../models/profiles.model');
 const SettingsModel             = require('../../models/settings.model');
 const SupportConversationModel  = require('../../models/supportConversation.model');
@@ -19,7 +21,7 @@ const login = async (req, res) => {
 
         const user = await UsersModel.findByEmail(email);
 
-        if (!user || user.password !== password) {
+        if (!user || !(await bcrypt.compare(String(password), user.password))) {
             return res.status(401).json({
                 success: false,
                 data: null,
@@ -32,7 +34,8 @@ const login = async (req, res) => {
             firstName: user.firstName,
             lastName: user.lastName,
             userRole: user.userRole,
-            email: user.email
+            email: user.email,
+            token: signToken(user.userid)
         });
 
     } catch (err) {
@@ -155,7 +158,8 @@ const register = async (req, res) => {
             lastName: newUser.lastName,
             email: newUser.email,
             userRole: newUser.userRole,
-            caloricTarget: plan.caloricTarget
+            caloricTarget: plan.caloricTarget,
+            token: signToken(newUser.userid)
         });
 
     } catch (err) {

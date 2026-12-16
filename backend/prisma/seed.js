@@ -1,3 +1,5 @@
+const crypto = require('crypto');
+const bcrypt = require('bcryptjs');
 const prisma = require('./prismaClient');
 
 // ---------------------------------------------------------------------
@@ -517,7 +519,15 @@ async function main() {
     await prisma.user.deleteMany();
 
     // Recreate, parent before child, with explicit ids preserved.
-    await prisma.user.createMany({ data: users });
+    await prisma.user.createMany({
+        // admin/manager never get the public demo password
+        data: users.map(u => ({
+            ...u,
+            password: bcrypt.hashSync(u.role === 'user'
+                ? u.password
+                : process.env.SEED_ADMIN_PASSWORD || crypto.randomBytes(24).toString('base64url'), 10)
+        }))
+    });
     console.log(`Seeded ${users.length} users`);
 
     await prisma.exercise.createMany({ data: exercises });

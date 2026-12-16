@@ -1,6 +1,7 @@
 ﻿const SupportConversationModel = require('../../models/supportConversation.model');
 const SupportMessageModel      = require('../../models/supportMessage.model');
 const UserPresenceModel        = require('../../models/userPresence.model');
+const { getTokenUser }         = require('../middleware/authenticate');
 
 // userId → Set<socketId>  (handles multiple browser tabs per user)
 const onlineSockets = new Map();
@@ -26,16 +27,27 @@ function initSupportSocket(io) {
     // Use a namespace to keep support events separate from AI chat events
     const support = io.of('/support');
 
+    // Reject connections without a valid token; identity comes only from it
+    support.use(async (socket, next) => {
+        try {
+            const user = await getTokenUser(socket.handshake.auth?.token);
+            if (!user) return next(new Error('Unauthorized'));
+            socket.data.auth = { userId: user.userid, role: user.userRole };
+            next();
+        } catch (err) {
+            next(err);
+        }
+    });
+
     support.on('connection', (socket) => {
         console.log(`[Support] Socket connected: ${socket.id}`);
 
         // -----------------------------------------------------------------
-        // support:join — client registers itself with userId + role
+        // support:join — client registers itself (identity taken from the token)
         // -----------------------------------------------------------------
-        socket.on('support:join', async ({ userId, role }) => {
-            if (!userId || !role) return;
+        socket.on('support:join', async () => {
+            const { userId: uid, role } = socket.data.auth;
 
-            const uid = Number(userId);
             socket.data.userId = uid;
             socket.data.role   = role;
 
@@ -107,8 +119,9 @@ function initSupportSocket(io) {
         // support:typing — broadcast typing indicator
         // -----------------------------------------------------------------
         socket.on('support:typing', ({ conversationUserId, isTyping }) => {
-            if (!conversationUserId) return;
+            if (!socket.data.userId || !conversationUserId) return;
             const convUserId = Number(conversationUserId);
+            if (socket.data.userId !== convUserId && socket.data.role !== 'admin' && socket.data.role !== 'manager') return;
 
             // Broadcast to the other participants but not back to sender
             socket.to(`user_support_${convUserId}`).to('support_admins').emit('support:typing', {

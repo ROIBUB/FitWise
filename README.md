@@ -245,7 +245,7 @@ The backend's `authorize` middleware reads `x-user-role` directly. **There is no
 
 ## Demo Accounts
 
-These accounts are inserted by the seed script. All passwords are `password123`.
+These accounts are inserted by the seed script. Regular users have the password `password123`. The admin and manager passwords are taken from `SEED_ADMIN_PASSWORD` at seed time; if it is unset they are random.
 
 | Email | Role | Name |
 |---|---|---|

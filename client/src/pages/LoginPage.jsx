@@ -143,8 +143,7 @@ function LoginPage() {
         <div className="login-hint">
           <p><strong>Demo accounts</strong></p>
           <p>john@fitwize.com — regular user</p>
-          <p>noam@fitwize.com — admin</p>
-          <p>Password for all: <code>password123</code></p>
+          <p>Password: <code>password123</code></p>
         </div>
 
       </div>

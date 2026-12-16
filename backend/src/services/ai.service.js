@@ -2,7 +2,7 @@ const { GoogleGenerativeAI } = require("@google/generative-ai");
 
 const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
 const model = genAI.getGenerativeModel({
-  model: "gemini-2.5-flash",
+  model: "gemini-3.5-flash-lite",
   systemInstruction: `You are FitWise AI Coach, a friendly and knowledgeable fitness and nutrition assistant.
 Rules:
 - Give concise, practical advice (2-4 sentences max).

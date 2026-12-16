@@ -1,0 +1,8 @@
+**/node_modules
+**/.env
+.git
+.idea
+.claude
+client/build
+Screenshots
+backend/docs
