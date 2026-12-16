@@ -2,6 +2,8 @@
 
 A full-stack fitness and nutrition coaching web application. Users register, receive AI-generated workout and meal plans tailored to their goals, log workouts, track meals, submit weekly check-ins, and monitor progress over time. Admins manage users, exercises, and food items through a dedicated panel.
 
+**Live demo:** https://fitwise.purplepebble-79d3636f.belgiumcentral.azurecontainerapps.io — sign in with `john@fitwize.com` / `password123`. The app scales to zero when idle, so the first request may take a little while.
+
 ---
 
 ## Table of Contents
@@ -19,6 +21,7 @@ A full-stack fitness and nutrition coaching web application. Users register, rec
 - [API Endpoints](#api-endpoints)
 - [WebSocket Feature](#websocket-feature)
 - [AI Features](#ai-features)
+- [Deployment](#deployment)
 - [Known Limitations](#known-limitations)
 
 ---
@@ -38,7 +41,7 @@ FitWise is a personalized fitness coach web app. On registration, the system use
 | Database | MySQL / MariaDB | 3306 |
 | ORM | Prisma 6 | — |
 | Real-time | Socket.IO 4 | 3000 (same server) |
-| AI | Google Gemini 2.5 Flash | — |
+| AI | Google Gemini 3.5 Flash-Lite | — |
 
 ---
 
@@ -92,12 +95,17 @@ Then open `backend/.env` and set your values:
 ```env
 DATABASE_URL="mysql://root:YOUR_PASSWORD@localhost:3306/fitwise"
 GEMINI_API_KEY=your_gemini_api_key_here
+JWT_SECRET=replace_with_a_long_random_string
+# Optional: password for the seeded admin/manager accounts (random if unset)
+SEED_ADMIN_PASSWORD=
 ```
 
 | Variable | Description |
 |---|---|
 | `DATABASE_URL` | MySQL connection string. Format: `mysql://user:password@host:port/database` |
 | `GEMINI_API_KEY` | Google Gemini API key used for plan generation, analysis, and chat |
+| `JWT_SECRET` | Secret used to sign login tokens. The server does not start without it |
+| `SEED_ADMIN_PASSWORD` | Optional. Password given to the admin and manager accounts by the seed script |
 
 ### Frontend
 
@@ -105,7 +113,7 @@ GEMINI_API_KEY=your_gemini_api_key_here
 cp client/.env.example client/.env
 ```
 
-The frontend `.env` sets the dev server port to `5173`. No other values are needed — the backend URL is hardcoded to `http://localhost:3000` in `client/src/services/api.js`.
+The frontend `.env` sets the dev server port to `5173`. No other values are needed — in development, API calls are forwarded to `http://localhost:3000` by the `proxy` setting in `client/package.json`.
 
 ---
 
@@ -221,17 +229,11 @@ The React dev server starts on `http://localhost:5173` and opens the browser aut
 
 ## Authentication Model
 
-> This is a university project. Authentication is simulated — there are no JWTs or session tokens.
+Login and registration return a signed token (JWT, valid for 7 days). The React frontend sends it as `Authorization: Bearer <token>` on every request, and the same token authenticates the Socket.IO connection.
 
-After login, the server returns the user's `id` and `role`. The React frontend stores these in `localStorage` and attaches them as HTTP headers on every subsequent request:
+All `/api` routes except `/api/auth/*` require a valid token. The server takes the user's identity from the token and reads the role from the database; identity headers sent by the client (`userid`, `x-user-id`, `x-user-role`) are overwritten.
 
-| Header | Value | Purpose |
-|---|---|---|
-| `userid` | User's numeric ID | Identifies the caller (used by most routes) |
-| `x-user-id` | User's numeric ID | Alias used by `/api/users/me` and `/api/settings` |
-| `x-user-role` | `user` / `admin` / `manager` | Role-based access control |
-
-The backend's `authorize` middleware reads `x-user-role` directly. **There is no signature verification** — any client that knows a user's ID and role can impersonate them.
+Passwords are stored as bcrypt hashes and are never returned by the API.
 
 ### Roles
 
@@ -279,7 +281,7 @@ On failure, `success` is `false`, `data` is `null`, and `error` contains `{ code
 | Method | Path | Auth | Body / Notes |
 |---|---|---|---|
 | POST | `/api/auth/register` | None | `{ firstName, lastName, email, password, age, gender, height, weight, fitnessGoal, activityLevel, workoutsPerWeek, mealsPerDay }` — triggers AI plan generation |
-| POST | `/api/auth/login` | None | `{ email, password }` — returns `{ userId, firstName, lastName, userRole, email }` |
+| POST | `/api/auth/login` | None | `{ email, password }` — returns `{ userId, firstName, lastName, userRole, email, token }` |
 | POST | `/api/auth/logout` | Any | No body — client clears localStorage |
 
 **Register field details:**
@@ -534,7 +536,7 @@ The client connects to the `/support` namespace (not the default `/` namespace).
 
 | Event | Payload | Description |
 |---|---|---|
-| `support:join` | `{ userId, role }` | Register the socket with the server. Must be emitted immediately after connecting. |
+| `support:join` | none | Register the socket with the server (identity comes from the token passed in the connection `auth`). Must be emitted immediately after connecting. |
 | `support:message` | `{ conversationUserId, message }` | Send a chat message. `conversationUserId` is the user who owns the conversation thread. Only the conversation owner or an admin/manager may send to a thread. |
 | `support:typing` | `{ conversationUserId, isTyping }` | Broadcast a typing indicator to the other participants. |
 
@@ -556,7 +558,7 @@ Messages are written to the `SupportMessage` table. Presence state is stored in 
 
 ## AI Features
 
-FitWise has three distinct AI integration points, all using **Google Gemini 2.5 Flash** via the `@google/generative-ai` SDK.
+FitWise has three distinct AI integration points, all using **Google Gemini 3.5 Flash-Lite** via the `@google/generative-ai` SDK.
 
 ### 1. Plan Generation on Registration
 
@@ -597,16 +599,21 @@ The floating AI coach widget in the bottom-right corner of every page sends plai
 
 ---
 
+## Deployment
+
+The `Dockerfile` builds the React app and serves it from the Express server, so the site, API and Socket.IO share one origin. The demo runs on Azure Container Apps with Azure Database for MySQL (Flexible Server), using the Bicep template and PowerShell scripts in `deploy/`. Runtime configuration: `DATABASE_URL`, `JWT_SECRET` and `GEMINI_API_KEY`.
+
+---
+
 ## Known Limitations
 
 These are intentional simplifications for a university project context.
 
 | Limitation | Detail |
 |---|---|
-| **No real authentication** | Auth headers (`userid`, `x-user-role`) are sent unverified by the client. Any user can impersonate another by changing localStorage. |
-| **No password hashing** | Passwords are stored and compared in plain text. Never deploy this publicly. |
-| **Single-origin CORS** | The backend only allows requests from `http://localhost:5173`. Changing either port requires updating `backend/server.js` and the Socket.IO init options. |
-| **Frontend API URL is hardcoded** | `client/src/services/api.js` points to `http://localhost:3000`. If you change the backend port, update this file manually. |
+| **Single replica** | Online presence is kept in memory, so the app runs with at most one replica. |
+| **Token revocation** | Logout only removes the token from the browser; a token stays valid until it expires. |
+| **No login rate limiting** | Repeated login attempts are not throttled. |
 | **Gemini API rate limits** | The free tier of the Gemini API has per-minute request limits. Rapid registrations or repeated `/replan` calls may hit these limits. |
 | **No input sanitization** | There is minimal server-side validation on request bodies. |
 | **AI chat is stateless** | The AI coach widget (`POST /api/ai/chat`) sends one question at a time with no server-side conversation history. Each message is a fresh request. |
